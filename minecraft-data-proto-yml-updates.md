@@ -69,6 +69,7 @@ The proto.yml file has a specific structure that must be maintained:
 1. **Updated `data/pc/latest/proto.yml`** - Your new version proto.yml
 2. **Preserved `data/pc/X.Y.Z/proto.yml`** - Copy of the PREVIOUS version's proto.yml
 3. **Generated `data/pc/X.Y.Z+1/protocol.json`** - Compiled protocol from new proto.yml
+4. **Updated `data/dataPaths.json`** - Protocol path configuration for new version
 
 #### Standard Minecraft-Data Update Workflow:
 
@@ -84,17 +85,24 @@ cd tools/js
 npm install  # If first time
 npm run build
 
-# 4. Verify generated files
+# 4. Update dataPaths.json to point to new version protocol files
+# CRITICAL: Update protocol path references for new version
+sed -i 's/"protocol": "pc\/X.Y.Z"/"protocol": "pc\/X.Y.Z+1"/g' data/dataPaths.json
+sed -i 's/"proto": "pc\/latest"/"proto": "pc\/X.Y.Z+1"/g' data/dataPaths.json
+
+# 5. Verify generated files and path configuration
 ls -la data/pc/1.21.6/protocol.json  # Should exist after compilation
 ls -la data/pc/1.21.5/proto.yml      # Should contain old version
+grep -A10 "1.21.6" data/dataPaths.json  # Should point to pc/1.21.6
 
-# 5. Add all files to git
-git add data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json data/pc/latest/proto.yml
+# 6. Add all files to git
+git add data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json data/pc/latest/proto.yml data/dataPaths.json
 ```
 
 **Why this workflow is necessary:**
 - **Versioning**: Preserves old protocol definitions for backward compatibility
 - **Compilation**: Generates protocol.json with correct packet IDs from proto.yml
+- **Path Resolution**: Updates dataPaths.json to resolve correct protocol files for new version
 - **Standards**: Follows established minecraft-data repository patterns
 - **Testing**: Enables protocol validation and testing frameworks
 
@@ -263,6 +271,9 @@ grep "new_packet_name" data/pc/X.Y.Z+1/protocol.json  # Should contain new packe
 # Verify old version preserved
 ls -la data/pc/X.Y.Z/proto.yml  # Should contain previous version
 
+# CRITICAL: Verify dataPaths.json points to correct version
+grep -A10 "X.Y.Z+1" data/dataPaths.json  # Should show protocol: pc/X.Y.Z+1 and proto: pc/X.Y.Z+1
+
 # Validate YAML syntax (if available)
 yamllint proto.yml  # Optional
 ```
@@ -280,6 +291,7 @@ yamllint proto.yml  # Optional
 - [ ] **Protocol compilation completed** (`npm run build`)
 - [ ] **Protocol.json generated** for new version
 - [ ] **Old proto.yml preserved** in previous version directory
+- [ ] **dataPaths.json updated** to point to new version protocol files
 - [ ] File structure preserved
 
 ## Common Pitfalls
@@ -293,7 +305,8 @@ yamllint proto.yml  # Optional
 7. **Inconsistent ordering**: Packet list and params mapping order must be identical
 8. **❌ CRITICAL: Missing protocol compilation**: Forgetting to run `npm run build` to generate protocol.json
 9. **Missing file preservation**: Not copying old proto.yml to previous version directory
-10. **Incomplete PR**: Only updating proto.yml without the complete minecraft-data workflow
+10. **❌ CRITICAL: dataPaths.json not updated**: Protocol paths still point to old version or latest
+11. **Incomplete PR**: Only updating proto.yml without the complete minecraft-data workflow
 
 ## Example Workflow
 
@@ -324,12 +337,17 @@ git show HEAD~1:data/pc/latest/proto.yml > data/pc/1.21.5/proto.yml
 # 8. Compile protocol to generate protocol.json
 cd tools/js && npm run build && cd ../..
 
-# 9. Verify compilation results
+# 9. Update dataPaths.json for new version
+sed -i 's/"protocol": "pc\/1.21.5"/"protocol": "pc\/1.21.6"/g' data/dataPaths.json
+sed -i 's/"proto": "pc\/latest"/"proto": "pc\/1.21.6"/g' data/dataPaths.json
+
+# 10. Verify compilation results and path configuration
 ls -la data/pc/1.21.6/protocol.json
 grep "new_packet_name" data/pc/1.21.6/protocol.json
+grep -A10 "1.21.6" data/dataPaths.json
 
-# 10. Add all files and commit
-git add data/pc/latest/proto.yml data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json
+# 11. Add all files and commit
+git add data/pc/latest/proto.yml data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json data/dataPaths.json
 ```
 
 ## Minecraft-Data Repository Structure
@@ -339,6 +357,7 @@ Understanding the minecraft-data repository structure is crucial for proper upda
 ```
 minecraft-data/
 ├── data/
+│   ├── dataPaths.json           # Version-to-path mapping configuration
 │   └── pc/
 │       ├── latest/               # Current version data
 │       │   └── proto.yml        # Main protocol definition
@@ -364,7 +383,12 @@ minecraft-data/
 2. **Previous `data/pc/latest/proto.yml`** → **`data/pc/X.Y.Z/proto.yml`**
    - Old version is preserved for backward compatibility
 
-3. **`tools/js/compileProtocol.js`** 
+3. **`data/dataPaths.json`** → **Version Resolution**
+   - Maps minecraft versions to specific data file paths
+   - Controls which protocol files are loaded for each version
+   - Must be updated to point new versions to their protocol files
+
+4. **`tools/js/compileProtocol.js`** 
    - Reads all proto.yml files and generates corresponding protocol.json files
    - Validates protocol structure and packet definitions
    - Handles cross-version compatibility
