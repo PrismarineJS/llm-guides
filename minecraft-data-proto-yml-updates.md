@@ -60,7 +60,45 @@ The proto.yml file has a specific structure that must be maintained:
 !version: X.X.X  # Change to new version
 ```
 
-### 2. Add New Type Definitions
+### 2. Complete Protocol Compilation Workflow
+
+**IMPORTANT**: A complete minecraft-data version update requires more than just updating proto.yml. You must follow the standard workflow for proper protocol compilation and versioning.
+
+#### Required Files for a Complete PR:
+
+1. **Updated `data/pc/latest/proto.yml`** - Your new version proto.yml
+2. **Preserved `data/pc/X.Y.Z/proto.yml`** - Copy of the PREVIOUS version's proto.yml
+3. **Generated `data/pc/X.Y.Z+1/protocol.json`** - Compiled protocol from new proto.yml
+
+#### Standard Minecraft-Data Update Workflow:
+
+```bash
+# 1. Update proto.yml for new version
+# (Follow the proto.yml update process below)
+
+# 2. Copy the OLD proto.yml to the previous version directory
+git show HEAD~1:data/pc/latest/proto.yml > data/pc/1.21.5/proto.yml
+
+# 3. Compile the protocol to generate protocol.json
+cd tools/js
+npm install  # If first time
+npm run build
+
+# 4. Verify generated files
+ls -la data/pc/1.21.6/protocol.json  # Should exist after compilation
+ls -la data/pc/1.21.5/proto.yml      # Should contain old version
+
+# 5. Add all files to git
+git add data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json data/pc/latest/proto.yml
+```
+
+**Why this workflow is necessary:**
+- **Versioning**: Preserves old protocol definitions for backward compatibility
+- **Compilation**: Generates protocol.json with correct packet IDs from proto.yml
+- **Standards**: Follows established minecraft-data repository patterns
+- **Testing**: Enables protocol validation and testing frameworks
+
+### 3. Add New Type Definitions
 
 Add new types in the `^types:` section (before any protocol state sections):
 
@@ -90,7 +128,7 @@ Add new types in the `^types:` section (before any protocol state sections):
 - **Conditional fields**: Use `condition ?` with `if` statements
 - **Arrays**: Use `type[]varint` format
 
-### 3. Determine Correct Packet Ordering (CRITICAL)
+### 4. Determine Correct Packet Ordering (CRITICAL)
 
 **BEFORE adding packets, you MUST determine the correct ordering from the Java diff analysis.**
 
@@ -113,7 +151,7 @@ From the protocol diff analysis, identify:
 
 **NEVER use alphabetical ordering** - packet order must match Java protocol registration exactly.
 
-### 4. Add New Packet Definitions
+### 5. Add New Packet Definitions
 
 For each protocol state that needs new packets:
 
@@ -218,6 +256,13 @@ grep "NewType:" proto.yml
 # Check file structure (line count should increase)
 wc -l proto.yml
 
+# CRITICAL: Verify protocol compilation succeeded
+ls -la data/pc/X.Y.Z+1/protocol.json  # Should exist after npm run build
+grep "new_packet_name" data/pc/X.Y.Z+1/protocol.json  # Should contain new packets
+
+# Verify old version preserved
+ls -la data/pc/X.Y.Z/proto.yml  # Should contain previous version
+
 # Validate YAML syntax (if available)
 yamllint proto.yml  # Optional
 ```
@@ -229,9 +274,12 @@ yamllint proto.yml  # Optional
 - [ ] Packet definitions added before `packet:` dispatchers
 - [ ] Packets added to appropriate protocol state lists
 - [ ] Packet mappings added to params sections
-- [ ] Alphabetical ordering maintained
+- [ ] **CRITICAL**: Correct packet ordering (not alphabetical)
 - [ ] Consistent naming conventions used
 - [ ] Java class comments added
+- [ ] **Protocol compilation completed** (`npm run build`)
+- [ ] **Protocol.json generated** for new version
+- [ ] **Old proto.yml preserved** in previous version directory
 - [ ] File structure preserved
 
 ## Common Pitfalls
@@ -243,6 +291,9 @@ yamllint proto.yml  # Optional
 5. **Syntax errors**: Incorrect YAML indentation or structure
 6. **Naming mismatches**: Packet list names must match definition names (without `packet_` prefix)
 7. **Inconsistent ordering**: Packet list and params mapping order must be identical
+8. **❌ CRITICAL: Missing protocol compilation**: Forgetting to run `npm run build` to generate protocol.json
+9. **Missing file preservation**: Not copying old proto.yml to previous version directory
+10. **Incomplete PR**: Only updating proto.yml without the complete minecraft-data workflow
 
 ## Example Workflow
 
@@ -265,7 +316,65 @@ wc -l proto.yml
 # 6. CRITICAL: Verify packet ordering matches Java diff
 # Check that new packets are in correct positions, not alphabetical
 grep -A5 -B5 "new_packet_name" proto.yml
+
+# 7. Complete the minecraft-data workflow
+# Copy old proto.yml to previous version
+git show HEAD~1:data/pc/latest/proto.yml > data/pc/1.21.5/proto.yml
+
+# 8. Compile protocol to generate protocol.json
+cd tools/js && npm run build && cd ../..
+
+# 9. Verify compilation results
+ls -la data/pc/1.21.6/protocol.json
+grep "new_packet_name" data/pc/1.21.6/protocol.json
+
+# 10. Add all files and commit
+git add data/pc/latest/proto.yml data/pc/1.21.5/proto.yml data/pc/1.21.6/protocol.json
 ```
+
+## Minecraft-Data Repository Structure
+
+Understanding the minecraft-data repository structure is crucial for proper updates:
+
+```
+minecraft-data/
+├── data/
+│   └── pc/
+│       ├── latest/               # Current version data
+│       │   └── proto.yml        # Main protocol definition
+│       ├── 1.21.5/              # Previous version data
+│       │   ├── protocol.json    # Compiled protocol
+│       │   ├── proto.yml        # Preserved old proto.yml
+│       │   └── *.json          # Other game data files
+│       └── 1.21.6/              # New version data
+│           ├── protocol.json    # Generated from latest/proto.yml
+│           └── *.json          # Updated game data files
+└── tools/
+    └── js/
+        ├── compileProtocol.js   # Main compilation script
+        ├── package.json         # Build scripts and dependencies
+        └── *.js                # Other data processing tools
+```
+
+### Key File Relationships:
+
+1. **`data/pc/latest/proto.yml`** → **`data/pc/X.Y.Z+1/protocol.json`**
+   - Updated proto.yml is compiled to generate new protocol.json
+
+2. **Previous `data/pc/latest/proto.yml`** → **`data/pc/X.Y.Z/proto.yml`**
+   - Old version is preserved for backward compatibility
+
+3. **`tools/js/compileProtocol.js`** 
+   - Reads all proto.yml files and generates corresponding protocol.json files
+   - Validates protocol structure and packet definitions
+   - Handles cross-version compatibility
+
+### Build Process Overview:
+
+1. **Input**: Updated `proto.yml` files across all versions
+2. **Processing**: `compileProtocol.js` validates and transforms YAML to JSON
+3. **Output**: Generated `protocol.json` files with proper packet ID assignments
+4. **Validation**: Ensures protocol compatibility and structure correctness
 
 ## Reference
 
